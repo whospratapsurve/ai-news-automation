@@ -13,6 +13,8 @@ from dotenv import load_dotenv
 class Settings:
     log_level: str = "INFO"
     timezone: str = "Asia/Kolkata"
+    max_age_hours: int = 36
+    database_path: str = "data/news_sphere.sqlite3"
     gemini_api_key: str | None = field(default=None, repr=False)
     telegram_bot_token: str | None = field(default=None, repr=False)
     telegram_chat_id: str | None = field(default=None, repr=False)
@@ -41,6 +43,10 @@ class Settings:
         allowed_levels = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
         if self.log_level.upper() not in allowed_levels:
             raise ValueError("NEWS_SPHERE_LOG_LEVEL must be a standard logging level")
+        if not 1 <= self.max_age_hours <= 336:
+            raise ValueError("NEWS_SPHERE_MAX_AGE_HOURS must be between 1 and 336")
+        if not self.database_path.strip():
+            raise ValueError("NEWS_SPHERE_DATABASE_PATH must not be empty")
         try:
             ZoneInfo(self.timezone)
         except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -54,6 +60,8 @@ def load_settings(*, load_dotenv_file: bool = True) -> Settings:
     settings = Settings(
         log_level=os.getenv("NEWS_SPHERE_LOG_LEVEL", "INFO").strip().upper(),
         timezone=os.getenv("NEWS_SPHERE_TIMEZONE", "Asia/Kolkata").strip(),
+        max_age_hours=_int_env("NEWS_SPHERE_MAX_AGE_HOURS", 36),
+        database_path=os.getenv("NEWS_SPHERE_DATABASE_PATH", "data/news_sphere.sqlite3").strip(),
         gemini_api_key=_optional_env("GEMINI_API_KEY"),
         telegram_bot_token=_optional_env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=_optional_env("TELEGRAM_CHAT_ID"),
@@ -67,3 +75,13 @@ def load_settings(*, load_dotenv_file: bool = True) -> Settings:
 def _optional_env(name: str) -> str | None:
     value = os.getenv(name, "").strip()
     return value or None
+
+
+def _int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc

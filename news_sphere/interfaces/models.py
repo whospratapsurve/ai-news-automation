@@ -14,6 +14,28 @@ class NewsItem:
     source_name: str
     published_at: datetime | None = None
     summary: str = ""
+    publisher_id: str = ""
+    feed_url: str = ""
+    publisher_url: str = ""
+    source_kind: Literal["primary", "editorial"] = "editorial"
+    credibility_weight: float = 0.75
+    categories: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class NewsStory:
+    story_id: str
+    articles: tuple[NewsItem, ...]
+    verification_status: Literal["corroborated", "unsupported", "conflict_candidate"]
+    verification_reason: str
+    is_important: bool
+    independent_publishers: int
+    credibility_score: float
+    relevance_score: float
+    recency_score: float
+    rank_score: float
+    eligible: bool
+    is_new: bool = True
 
 
 @dataclass(frozen=True)
