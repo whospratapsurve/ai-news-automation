@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "news-sphere-247"
+version = "0.1.0"
+description = "Foundation for the News Sphere 24/7 news automation system"
+requires-python = ">=3.11"
+dependencies = [
+    "feedparser>=6.0.11,<7.0",
+    "google-genai>=1.0.0,<2.0",
+    "Pillow>=10.4,<13.0",
+    "python-dotenv>=1.0,<2.0",
+    "tzdata>=2024.1",
+]
+
+[project.scripts]
+news-sphere = "news_sphere.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["news_sphere*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
