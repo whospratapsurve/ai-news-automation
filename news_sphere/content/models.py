@@ -5,27 +5,36 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class EvidenceQuote(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class StrictSchemaModel(BaseModel):
+    """Strict local validation without emitting unsupported JSON Schema keywords."""
 
+    model_config = ConfigDict(frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_unknown_fields(cls, value):
+        if isinstance(value, dict):
+            unknown = set(value) - set(cls.model_fields)
+            if unknown:
+                raise ValueError(f"Unexpected fields: {', '.join(sorted(unknown))}")
+        return value
+
+
+class EvidenceQuote(StrictSchemaModel):
     source_url: str = Field(description="URL of one allowed RSS source")
     quote: str = Field(description="Verbatim quote copied from that source's title or RSS summary")
 
 
-class GroundedClaim(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
+class GroundedClaim(StrictSchemaModel):
     claim_id: str = Field(description="Short unique identifier used by copy and slide fields")
     statement: str = Field(description="One factual statement supported by the attached evidence")
     evidence: list[EvidenceQuote] = Field(description="One or more exact supporting RSS excerpts")
 
 
-class CarouselSlideCopy(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
+class CarouselSlideCopy(StrictSchemaModel):
     index: int = Field(description="Slide number from 1 through 5")
     label: str = Field(description="Short section label")
     headline: str = Field(description="Concise slide headline")
@@ -33,10 +42,8 @@ class CarouselSlideCopy(BaseModel):
     claim_ids: list[str] = Field(description="Grounded claim IDs that support the slide copy")
 
 
-class StructuredNewsCopy(BaseModel):
+class StructuredNewsCopy(StrictSchemaModel):
     """Required structured response from Gemini."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
     headline: str = Field(description="Accurate English news headline")
     headline_claim_ids: list[str]

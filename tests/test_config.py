@@ -1,7 +1,15 @@
 from news_sphere.config import Settings, load_settings
 
 
-def test_settings_defaults_are_safe_and_timezone_is_valid():
+def test_settings_defaults_are_safe_and_timezone_is_valid(monkeypatch):
+    for name in (
+        "GEMINI_API_KEY",
+        "TELEGRAM_BOT_TOKEN",
+        "TELEGRAM_CHAT_ID",
+        "INSTAGRAM_ACCESS_TOKEN",
+        "INSTAGRAM_ACCOUNT_ID",
+    ):
+        monkeypatch.delenv(name, raising=False)
     settings = load_settings(load_dotenv_file=False)
     assert settings.log_level == "INFO"
     assert settings.timezone == "Asia/Kolkata"

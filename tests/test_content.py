@@ -3,7 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from news_sphere.content.generator import GeminiContentGenerator
+from google.genai.errors import APIError
+
+from news_sphere.content.generator import ContentGenerationError, GeminiContentGenerator, _provider_error
 from news_sphere.content.models import StructuredNewsCopy
 from news_sphere.content.validator import ContentValidationError, validate_generated_copy
 from news_sphere.interfaces.models import NewsItem, NewsStory
@@ -111,6 +113,18 @@ def test_copy_validator_rejects_missing_slide_claim_support():
         validate_generated_copy(StructuredNewsCopy.model_validate(data), make_story(), model="test-model")
 
 
+def test_copy_validator_builds_final_slide_from_a_verified_claim():
+    data = make_response().model_dump()
+    data["carousel_slides"][4]["headline"] = "An unsupported takeaway"
+    data["carousel_slides"][4]["body"] = "This invented detail has no support."
+    content = validate_generated_copy(StructuredNewsCopy.model_validate(data), make_story(), model="test-model")
+
+    closing_slide = content.carousel_slides[4]
+    assert closing_slide.label == "VERIFIED FACT"
+    assert closing_slide.body == "India approved a solar energy plan worth 12 billion rupees."
+    assert closing_slide.claim_ids == ["plan"]
+
+
 def test_gemini_adapter_uses_structured_output_without_a_real_api_key():
     class FakeModels:
         def __init__(self):
@@ -133,8 +147,39 @@ def test_gemini_adapter_uses_structured_output_without_a_real_api_key():
     assert "rss_excerpt" in fake_models.call[1]
     assert fake_models.call[2].response_mime_type == "application/json"
     assert fake_models.call[2].response_schema is StructuredNewsCopy
+    assert "additionalProperties" not in str(StructuredNewsCopy.model_json_schema())
+
+
+def test_structured_copy_still_rejects_unknown_fields_locally():
+    data = make_response().model_dump()
+    data["unexpected"] = "must fail local validation"
+    with pytest.raises(ValueError, match="Unexpected fields"):
+        StructuredNewsCopy.model_validate(data)
 
 
 def test_gemini_adapter_requires_environment_key_when_no_client_is_injected():
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         GeminiContentGenerator(api_key=None)
+
+
+def test_provider_error_includes_status_and_redacts_credentials():
+    secret = "AIza0123456789abcdefghijklmnopqrstuvwxyz"
+    provider_error = APIError(
+        401,
+        {"error": {"code": 401, "status": "UNAUTHENTICATED", "message": f"Invalid key {secret}"}},
+    )
+
+    error = _provider_error(provider_error, api_key=secret)
+
+    assert isinstance(error, ContentGenerationError)
+    assert error.http_status == 401
+    assert error.provider_status == "UNAUTHENTICATED"
+    assert "Invalid key [REDACTED]" in error.diagnostic
+    assert secret not in str(error)
+    assert secret not in error.diagnostic
+
+
+def test_grounding_failure_keeps_only_safe_validator_reason():
+    error = ContentGenerationError("Gemini output failed source-grounding validation", diagnostic="An evidence quote does not match stored RSS source text")
+    assert error.http_status is None
+    assert error.diagnostic == "An evidence quote does not match stored RSS source text"

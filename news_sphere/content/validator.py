@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from news_sphere.content.models import GeneratedContent, StructuredNewsCopy
+from news_sphere.content.models import CarouselSlideCopy, GeneratedContent, StructuredNewsCopy
 from news_sphere.interfaces.models import NewsStory
 
 _TOKEN = re.compile(r"[a-z0-9]+", re.IGNORECASE)
@@ -66,29 +66,45 @@ def validate_generated_copy(
             if not claim_numbers.issubset(evidence_numbers):
                 raise ContentValidationError("A claim contains a number absent from its source quote")
 
-    copy_units: list[tuple[str, list[str]]] = [
-        (response.headline, response.headline_claim_ids),
-        (response.summary, response.summary_claim_ids),
-        (response.caption, response.caption_claim_ids),
-        (response.single_image_deck, response.single_image_claim_ids),
+    # The model's final recap card is replaced with a validated claim. This keeps
+    # the five-slide format while preventing an unsupported closing takeaway.
+    recap_claim = response.claims[0]
+    carousel_slides = tuple(response.carousel_slides[:4]) + (
+        CarouselSlideCopy(
+            index=5,
+            label="VERIFIED FACT",
+            headline="Key fact",
+            body=recap_claim.statement,
+            claim_ids=[recap_claim.claim_id],
+        ),
+    )
+
+    copy_units: list[tuple[str, str, list[str]]] = [
+        ("headline", response.headline, response.headline_claim_ids),
+        ("summary", response.summary, response.summary_claim_ids),
+        ("caption", response.caption, response.caption_claim_ids),
+        ("single_image_deck", response.single_image_deck, response.single_image_claim_ids),
     ]
     copy_units.extend(
-        (f"{slide.headline} {slide.body}", slide.claim_ids)
-        for slide in response.carousel_slides
+        (f"carousel_slide_{slide.index}", f"{slide.headline} {slide.body}", slide.claim_ids)
+        for slide in carousel_slides
     )
-    for text, claim_ids in copy_units:
+    for block_name, text, claim_ids in copy_units:
         if not text.strip() or not claim_ids:
-            raise ContentValidationError("Every generated copy block must cite at least one supporting claim")
+            raise ContentValidationError(f"Copy block {block_name} must cite at least one supporting claim")
         missing = set(claim_ids) - set(claim_by_id)
         if missing:
-            raise ContentValidationError("Generated copy references an unknown claim ID")
+            raise ContentValidationError(f"Copy block {block_name} references an unknown claim ID")
         supported = " ".join(claim_by_id[claim_id].statement for claim_id in claim_ids)
         copy_tokens = _content_tokens(text)
         supported_tokens = _content_tokens(supported)
         if copy_tokens and len(copy_tokens & supported_tokens) / len(copy_tokens) < 0.6:
-            raise ContentValidationError("A copy block contains details missing from its cited claims")
-        if not set(_NUMBER.findall(text)).issubset(set(_NUMBER.findall(supported))):
-            raise ContentValidationError("Generated copy contains a number without a cited claim")
+            raise ContentValidationError(f"Copy block {block_name} contains details missing from its cited claims")
+        unsupported_numbers = set(_NUMBER.findall(text)) - set(_NUMBER.findall(supported))
+        if unsupported_numbers:
+            raise ContentValidationError(
+                f"Copy block {block_name} contains numbers without cited claims: {', '.join(sorted(unsupported_numbers))}"
+            )
 
     source_urls = tuple(dict.fromkeys(article.url for article in story.articles))
     source_names = tuple(dict.fromkeys(article.source_name for article in story.articles))
@@ -109,7 +125,7 @@ def validate_generated_copy(
         caption_claim_ids=tuple(response.caption_claim_ids),
         single_image_claim_ids=tuple(response.single_image_claim_ids),
         claims=tuple(response.claims),
-        carousel_slides=tuple(response.carousel_slides),
+        carousel_slides=carousel_slides,
         source_urls=source_urls,
         source_names=source_names,
     )

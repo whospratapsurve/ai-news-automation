@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,8 @@ from news_sphere.design.profiles import DesignProfile
 from news_sphere.design.renderer import PillowGraphicsRenderer
 from news_sphere.interfaces.models import GeneratedAsset, NewsStory
 from news_sphere.rss.storage import SQLiteNewsStore
+
+logger = logging.getLogger(__name__)
 
 
 class ContentGenerator(Protocol):
@@ -41,6 +44,9 @@ class StoryGenerationResult:
 class GenerationFailure:
     story_id: str
     error_type: str
+    http_status: int | None = None
+    provider_status: str | None = None
+    diagnostic: str | None = None
 
 
 @dataclass(frozen=True)
@@ -162,7 +168,27 @@ def generate_eligible_content(
                     )
                 )
             except Exception as exc:
-                failures.append(GenerationFailure(story.story_id, type(exc).__name__))
+                failure = GenerationFailure(
+                    story_id=story.story_id,
+                    error_type=type(exc).__name__,
+                    http_status=getattr(exc, "http_status", None),
+                    provider_status=getattr(exc, "provider_status", None),
+                    diagnostic=getattr(exc, "diagnostic", None),
+                )
+                failures.append(failure)
+                logger.error(
+                    "Story content generation failed",
+                    extra={
+                        "event": "story_content_generation_failed",
+                        "fields": {
+                            "story_id": story.story_id,
+                            "error_type": failure.error_type,
+                            "http_status": failure.http_status,
+                            "provider_status": failure.provider_status,
+                            "diagnostic": failure.diagnostic,
+                        },
+                    },
+                )
 
     return GenerationSummary(len(eligible), already_generated, tuple(results), tuple(failures), str(output_root))
 
