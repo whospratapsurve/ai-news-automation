@@ -1,11 +1,12 @@
-"""Gemini drafting boundary; no API calls are made in Phase 1."""
+"""Gemini drafting boundary for source-grounded news content."""
 
-from typing import Protocol, Sequence
+from typing import Protocol
 
-from news_sphere.interfaces.models import DraftContent, NewsItem
+from news_sphere.content.models import GeneratedContent
+from news_sphere.interfaces.models import NewsStory
 
 
 class ContentDrafter(Protocol):
-    def draft(self, items: Sequence[NewsItem]) -> list[DraftContent]:
-        """Create source-grounded content drafts from verified stories."""
+    def generate(self, story: NewsStory) -> GeneratedContent:
+        """Create source-grounded content from one eligible RSS story."""
         ...

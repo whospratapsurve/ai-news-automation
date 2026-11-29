@@ -47,6 +47,54 @@ class SQLiteNewsStore:
         ).fetchall()
         return tuple(_item_from_row(row) for row in rows)
 
+    def load_eligible_stories(self, *, limit: int = 500) -> tuple[NewsStory, ...]:
+        """Hydrate recent eligible story assessments with their stored RSS evidence."""
+        if limit < 1:
+            return ()
+        rows = self.connection.execute(
+            """SELECT sa.* FROM story_assessments sa
+               JOIN collection_runs cr ON cr.run_id=sa.run_id
+               WHERE sa.eligible=1 AND sa.is_new=1 AND sa.verification_status='corroborated'
+               ORDER BY cr.collected_at DESC, sa.rank_score DESC LIMIT ?""",
+            (limit * 4,),
+        ).fetchall()
+        stories: list[NewsStory] = []
+        seen_ids: set[str] = set()
+        for row in rows:
+            if row["story_id"] in seen_ids:
+                continue
+            evidence_rows = json.loads(row["sources_json"])
+            articles = []
+            for evidence in evidence_rows:
+                stored = self.connection.execute(
+                    "SELECT * FROM articles WHERE article_url=?", (evidence["url"],)
+                ).fetchone()
+                if stored is not None:
+                    articles.append(_item_from_row(stored))
+            publisher_count = len({article.publisher_id for article in articles if article.publisher_id})
+            if len(articles) < 2 or publisher_count < 2:
+                continue
+            seen_ids.add(row["story_id"])
+            stories.append(
+                NewsStory(
+                    story_id=row["story_id"],
+                    articles=tuple(articles),
+                    verification_status="corroborated",
+                    verification_reason=row["verification_reason"],
+                    is_important=bool(row["is_important"]),
+                    independent_publishers=publisher_count,
+                    credibility_score=row["credibility_score"],
+                    relevance_score=row["relevance_score"],
+                    recency_score=row["recency_score"],
+                    rank_score=row["rank_score"],
+                    eligible=True,
+                    is_new=bool(row["is_new"]),
+                )
+            )
+            if len(stories) >= limit:
+                break
+        return tuple(stories)
+
     def upsert_articles(self, articles: Sequence[NewsItem], *, fetched_at: datetime) -> None:
         fetched_at = _as_utc(fetched_at).isoformat()
         self.connection.executemany(

@@ -1,6 +1,6 @@
 # News Sphere 24/7
 
-Python foundation for an Instagram news automation system. Phases 1 and 2 provide secure environment-based settings, structured logging, a CLI, typed integration boundaries, RSS collection, conservative story screening, ranking, and local SQLite storage. Gemini, graphics, Telegram, Instagram publishing, and scheduled production runs are not implemented yet.
+Python foundation for an Instagram news automation system. Phases 1–3 provide secure environment-based settings, structured logging, a CLI, RSS collection and screening, Gemini copy generation, Pillow editorial graphics, and local SQLite history. Telegram and Instagram publishing and scheduled production runs are not implemented yet.
 
 ## Requirements
 
@@ -19,7 +19,7 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` if you want to override local settings. The example contains no credentials. Keep real credentials in your local `.env` or deployment secret store; never commit them. RSS collection does not need API keys.
+Copy `.env.example` to `.env` if you want to override local settings. The example contains no credentials. Keep a real Gemini credential in your local ignored `.env` or deployment secret store; never commit it. RSS collection and tests do not need API keys; the `generate` command requires `GEMINI_API_KEY`.
 
 Run the CLI from the repository root:
 
@@ -45,6 +45,27 @@ pip install -e .
 news-sphere config-check
 news-sphere collect
 ```
+
+## Phase 3: Gemini copy and editorial graphics
+
+Generate content only for stories stored as eligible and corroborated by Phase 2:
+
+```powershell
+python -m news_sphere generate --max-stories 5
+python -m news_sphere generate --force --max-stories 2
+```
+
+The default model is `gemini-3.1-flash-lite`; `GEMINI_MODEL` can change it. The model is called with structured JSON output. Its input is limited to the verified story's RSS title, excerpt, publication date, publisher, and URL. Each output claim must include a quote and URL from that material. Local validation checks the quote against stored RSS text, checks key-term overlap and numeric facts, requires claim references for every copy block, and requires exactly five ordered carousel slides. Stories that fail validation are not rendered or marked generated. These checks reduce unsupported copy; they cannot prove semantic truth, so review the generated draft and source links before any future publishing step.
+
+The Pillow engine writes a branded 1080×1350 single-image post and five 1080×1350 carousel slides to `outputs/news/<story_id>/`. It draws the News Sphere orbital wordmark in code, applies publisher credits, and selects among editorial palettes, layouts, and serif/sans typography. Design profile usage is tracked in `data/design_history.sqlite3`; use that history to avoid recent repetitions. Rate a design for future selection:
+
+```powershell
+python -m news_sphere design-feedback <story_id> --variant single --rating 5 --note "Strong hierarchy"
+```
+
+Generated copy and design choices are saved to `outputs/news/<story_id>/content.json`. The database stores completed story IDs, model names, source hashes, design profile IDs, output paths, and optional ratings. Use `--force` to regenerate a story already recorded in design history.
+
+The default Gemini model is listed by Google as a cost-efficient Flash-Lite option with free-tier access, subject to current availability and rate limits. See [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing/). Model access and pricing can change; the model name is configurable. The CLI and tests do not print credential values.
 
 ## Configured feeds
 
@@ -92,6 +113,8 @@ news_sphere/
   pipeline.py            Phase 1 startup path
   interfaces/            Shared models and future integration contracts
   rss/                   Sources, collection, normalization, analysis, SQLite
+  content/               Gemini client, grounded schema, validation, pipeline
+  design/                Pillow renderer, palettes, history, feedback
 tests/                   Unit and pipeline tests
 requirements.txt         Runtime and test dependencies
 pyproject.toml           Package metadata and console entry point
@@ -101,7 +124,7 @@ pyproject.toml           Package metadata and console entry point
 
 1. Foundation: package, configuration, logging, CLI, and tests.
 2. RSS intake, source metadata, freshness, story deduplication, and corroboration screening.
-3. Gemini drafting and image/carousel generation.
+3. Gemini drafting, grounded copy checks, editorial image/carousel generation, and design feedback history.
 4. Telegram preview and approval/rejection flow.
 5. Instagram publishing after manual approval, scheduling, durable production storage, and operations.
 

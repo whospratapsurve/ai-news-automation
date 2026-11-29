@@ -15,6 +15,9 @@ class Settings:
     timezone: str = "Asia/Kolkata"
     max_age_hours: int = 36
     database_path: str = "data/news_sphere.sqlite3"
+    gemini_model: str = "gemini-3.1-flash-lite"
+    design_history_path: str = "data/design_history.sqlite3"
+    output_dir: str = "outputs/news"
     gemini_api_key: str | None = field(default=None, repr=False)
     telegram_bot_token: str | None = field(default=None, repr=False)
     telegram_chat_id: str | None = field(default=None, repr=False)
@@ -47,6 +50,12 @@ class Settings:
             raise ValueError("NEWS_SPHERE_MAX_AGE_HOURS must be between 1 and 336")
         if not self.database_path.strip():
             raise ValueError("NEWS_SPHERE_DATABASE_PATH must not be empty")
+        if not self.gemini_model.strip():
+            raise ValueError("GEMINI_MODEL must not be empty")
+        if not self.design_history_path.strip():
+            raise ValueError("NEWS_SPHERE_DESIGN_HISTORY_PATH must not be empty")
+        if not self.output_dir.strip():
+            raise ValueError("NEWS_SPHERE_OUTPUT_DIR must not be empty")
         try:
             ZoneInfo(self.timezone)
         except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -62,6 +71,9 @@ def load_settings(*, load_dotenv_file: bool = True) -> Settings:
         timezone=os.getenv("NEWS_SPHERE_TIMEZONE", "Asia/Kolkata").strip(),
         max_age_hours=_int_env("NEWS_SPHERE_MAX_AGE_HOURS", 36),
         database_path=os.getenv("NEWS_SPHERE_DATABASE_PATH", "data/news_sphere.sqlite3").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip(),
+        design_history_path=os.getenv("NEWS_SPHERE_DESIGN_HISTORY_PATH", "data/design_history.sqlite3").strip(),
+        output_dir=os.getenv("NEWS_SPHERE_OUTPUT_DIR", "outputs/news").strip(),
         gemini_api_key=_optional_env("GEMINI_API_KEY"),
         telegram_bot_token=_optional_env("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=_optional_env("TELEGRAM_CHAT_ID"),
